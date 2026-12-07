@@ -11,7 +11,7 @@ struct SmartManagerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .environment(manager)
                 .onOpenURL { url in
                     if url.scheme == "smartmanager", url.host == "voice" {

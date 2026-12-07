@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 enum GoogleCalendarError: LocalizedError {
     case http(Int, String)
@@ -49,6 +50,72 @@ struct GoogleCalendarService {
         } catch GoogleCalendarError.http(let code, _) where code == 404 || code == 410 {
             // уже видалено — нічого робити не треба
         }
+    }
+
+    /// Усі події основного календаря за період (повторювані розгорнуті в окремі екземпляри).
+    func list(from start: Date, to end: Date, token: String) async throws -> [CalendarEntry] {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime]
+        var entries: [CalendarEntry] = []
+        var pageToken: String?
+
+        repeat {
+            var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
+            components.queryItems = [
+                URLQueryItem(name: "timeMin", value: iso.string(from: start)),
+                URLQueryItem(name: "timeMax", value: iso.string(from: end)),
+                URLQueryItem(name: "singleEvents", value: "true"),
+                URLQueryItem(name: "orderBy", value: "startTime"),
+                URLQueryItem(name: "maxResults", value: "2500"),
+            ] + (pageToken.map { [URLQueryItem(name: "pageToken", value: $0)] } ?? [])
+            let data = try await send(URLRequest(url: components.url!), token: token)
+            let json = (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            let items = json["items"] as? [[String: Any]] ?? []
+            entries += items.compactMap(Self.entry(from:))
+            pageToken = json["nextPageToken"] as? String
+        } while pageToken != nil && entries.count < 10_000
+
+        return entries
+    }
+
+    private static func entry(from item: [String: Any]) -> CalendarEntry? {
+        guard (item["status"] as? String) != "cancelled",
+              let id = item["id"] as? String,
+              let startInfo = item["start"] as? [String: String],
+              let endInfo = item["end"] as? [String: String] else { return nil }
+
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime]
+        let isoFrac = ISO8601DateFormatter()
+        isoFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let dayFormatter = DateFormatter()
+        dayFormatter.calendar = Calendar(identifier: .gregorian)
+        dayFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dayFormatter.timeZone = .current
+        dayFormatter.dateFormat = "yyyy-MM-dd"
+
+        func parse(_ info: [String: String]) -> (Date, Bool)? {
+            if let s = info["dateTime"], let d = iso.date(from: s) ?? isoFrac.date(from: s) { return (d, false) }
+            if let s = info["date"], let d = dayFormatter.date(from: s) { return (d, true) }
+            return nil
+        }
+        guard let startParsed = parse(startInfo), let endParsed = parse(endInfo) else { return nil }
+        let start = startParsed.0, allDay = startParsed.1, end = endParsed.0
+
+        let summary = (item["summary"] as? String) ?? ""
+        return CalendarEntry(
+            id: "google:\(id)",
+            title: summary.isEmpty ? "(без назви)" : summary,
+            start: start,
+            end: end,
+            isAllDay: allDay,
+            calendarName: "Google Calendar",
+            color: .blue,
+            location: item["location"] as? String,
+            notes: item["description"] as? String,
+            source: .google,
+            eventIdentifier: (item["recurringEventId"] as? String) ?? id
+        )
     }
 
     // MARK: - Private

@@ -1,6 +1,7 @@
 import EventKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// Запис подій у Календар iPhone (EventKit).
 /// Якщо в iPhone додано Google-акаунт, iOS сама синхронізує ці події з Google Calendar —
@@ -16,12 +17,26 @@ final class DeviceCalendarService {
         didSet { UserDefaults.standard.set(selectedCalendarId, forKey: Self.calendarKey) }
     }
 
+    /// Календарі, приховані на екрані «Календар».
+    var hiddenCalendarIds: Set<String> {
+        didSet { UserDefaults.standard.set(Array(hiddenCalendarIds), forKey: Self.hiddenKey) }
+    }
+
+    /// Збільшується при кожній зміні в календарях (у т.ч. після синхронізації з Google) — екрани перечитують події.
+    private(set) var changeCounter = 0
+
     private static let calendarKey = "deviceCalendarId"
+    private static let hiddenKey = "hiddenCalendarIds"
 
     init() {
         selectedCalendarId = UserDefaults.standard.string(forKey: Self.calendarKey)
+        hiddenCalendarIds = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.status = EKEventStore.authorizationStatus(for: .event)
+                self.changeCounter += 1
+            }
         }
     }
 
@@ -54,6 +69,39 @@ final class DeviceCalendarService {
                 if ga != gb { return ga }
                 return (a.source.title, a.title) < (b.source.title, b.title)
             }
+    }
+
+    /// Усі календарі (включно з тими, що лише для читання: свята, підписки) — для фільтра.
+    var allCalendars: [EKCalendar] {
+        guard hasAccess else { return [] }
+        return store.calendars(for: .event).sorted { a, b in
+            let ga = Self.isGoogle(a), gb = Self.isGoogle(b)
+            if ga != gb { return ga }
+            return (a.source.title, a.title) < (b.source.title, b.title)
+        }
+    }
+
+    /// Події з усіх видимих календарів iPhone (Google, iCloud, Exchange...) за період.
+    func entries(from start: Date, to end: Date) -> [CalendarEntry] {
+        guard hasAccess else { return [] }
+        let calendars = store.calendars(for: .event).filter { !hiddenCalendarIds.contains($0.calendarIdentifier) }
+        guard !calendars.isEmpty else { return [] }
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
+        return store.events(matching: predicate).map { event in
+            CalendarEntry(
+                id: "\(event.eventIdentifier ?? UUID().uuidString)@\(event.startDate.timeIntervalSince1970)",
+                title: event.title?.isEmpty == false ? event.title! : "(без назви)",
+                start: event.startDate,
+                end: event.endDate,
+                isAllDay: event.isAllDay,
+                calendarName: event.calendar.title,
+                color: Color(cgColor: event.calendar.cgColor),
+                location: event.location,
+                notes: event.notes,
+                source: .device,
+                eventIdentifier: event.eventIdentifier
+            )
+        }
     }
 
     var hasGoogleCalendar: Bool { calendars.contains(where: Self.isGoogle) }

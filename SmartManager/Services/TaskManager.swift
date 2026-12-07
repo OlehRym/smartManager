@@ -165,6 +165,58 @@ final class TaskManager {
         }
     }
 
+    // MARK: - Calendar feed
+
+    /// Усі події за період: календарі iPhone (включно з Google) або Google API,
+    /// плюс задачі SmartManager, яких ще немає в календарі.
+    func calendarEntries(from start: Date, to end: Date) async -> [CalendarEntry] {
+        var result: [CalendarEntry] = []
+
+        if deviceCalendar.hasAccess {
+            result = deviceCalendar.entries(from: start, to: end)
+        } else if auth.isSignedIn {
+            do {
+                let token = try await auth.accessToken()
+                result = try await calendarAPI.list(from: start, to: end, token: token)
+            } catch {
+                lastError = "Не вдалося завантажити події з Google Calendar: \(error.localizedDescription)"
+            }
+        }
+
+        // Зв'язуємо події із задачами, щоб по тапу відкривати редактор
+        var taskByEvent: [String: UUID] = [:]
+        for task in tasks {
+            if let id = task.calendarEventId { taskByEvent[id] = task.id }
+            if let id = task.googleEventId { taskByEvent[id] = task.id }
+        }
+        for i in result.indices {
+            if let id = result[i].eventIdentifier { result[i].taskId = taskByEvent[id] }
+        }
+
+        // Задачі, які ще не потрапили в календар
+        for task in tasks where !task.isInCalendar && !task.isDone && task.date >= start && task.date < end {
+            let duration = task.kind == .event ? task.durationMinutes : 0
+            result.append(CalendarEntry(
+                id: "task:\(task.id.uuidString)",
+                title: task.title,
+                start: task.date,
+                end: task.date.addingTimeInterval(TimeInterval(duration * 60)),
+                isAllDay: false,
+                calendarName: "SmartManager (лише на телефоні)",
+                color: .orange,
+                notes: task.notes,
+                source: .local,
+                taskId: task.id
+            ))
+        }
+
+        return result.sorted { ($0.start, $0.title) < ($1.start, $1.title) }
+    }
+
+    func task(withId id: UUID) -> TaskItem? {
+        tasks.first { $0.id == id }
+    }
+
     // MARK: - Voice helpers
 
     /// Розбирає фразу і одразу зберігає задачу (для Siri та автозбереження).
