@@ -11,6 +11,7 @@ struct TaskEditorView: View {
     @State private var isSaving = false
     @State private var recognizer = SpeechRecognizer()
     @State private var quickPhrase = ""
+    @State private var confirmDelete = false
     @FocusState private var titleFocused: Bool
 
     init(task: TaskItem) {
@@ -107,11 +108,20 @@ struct TaskEditorView: View {
 
                 if !isNew {
                     Section {
-                        Button("Видалити", role: .destructive) {
-                            Task {
-                                await manager.delete(task)
-                                dismiss()
+                        if task.isInCalendar {
+                            Button {
+                                Task {
+                                    await manager.removeFromCalendarKeepingTask(task)
+                                    dismiss()
+                                }
+                            } label: {
+                                Label("Прибрати з календаря (задача залишиться)", systemImage: "calendar.badge.minus")
                             }
+                        }
+                        Button(role: .destructive) {
+                            confirmDelete = true
+                        } label: {
+                            Label(task.isInCalendar ? "Видалити задачу і подію" : "Видалити задачу", systemImage: "trash")
                         }
                     }
                 }
@@ -134,6 +144,17 @@ struct TaskEditorView: View {
             }
             .onAppear {
                 if task.title.isEmpty { titleFocused = true }
+            }
+            .confirmationDialog("Видалити «\(task.title)»?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Видалити", role: .destructive) {
+                    Task {
+                        await manager.delete(task)
+                        dismiss()
+                    }
+                }
+                Button("Скасувати", role: .cancel) {}
+            } message: {
+                Text(task.isInCalendar ? "Задачу, нагадування і подію в календарі буде видалено." : "Задачу і нагадування буде видалено.")
             }
             .onDisappear { recognizer.cancel() }
             .onChange(of: recognizer.transcript) { _, text in

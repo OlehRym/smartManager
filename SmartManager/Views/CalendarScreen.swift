@@ -22,6 +22,7 @@ struct CalendarScreen: View {
     @State private var editing: TaskItem?
     @State private var pendingEdit: TaskItem?
     @State private var details: CalendarEntry?
+    @State private var pendingDelete: CalendarEntry?
     @State private var showVoice = false
     @State private var showFilter = false
 
@@ -94,7 +95,33 @@ struct CalendarScreen: View {
                 await reload()
             }
             .sheet(item: $editing) { TaskEditorView(task: $0) }
-            .sheet(item: $details) { EventDetailView(entry: $0) }
+            .sheet(item: $details) { entry in
+                EventDetailView(entry: entry) {
+                    details = nil
+                    // даємо листу закритися, потім питаємо підтвердження
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { pendingDelete = entry }
+                }
+            }
+            .confirmationDialog(
+                pendingDelete.map { "Видалити «\($0.title)»?" } ?? "",
+                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingDelete
+            ) { entry in
+                if entry.isRecurring {
+                    Button("Тільки цю подію", role: .destructive) { delete(entry, includingFuture: false) }
+                    Button(entry.source == .google ? "Усі повтори" : "Цю і всі наступні", role: .destructive) {
+                        delete(entry, includingFuture: true)
+                    }
+                } else {
+                    Button("Видалити", role: .destructive) { delete(entry, includingFuture: false) }
+                }
+                Button("Скасувати", role: .cancel) {}
+            } message: { entry in
+                Text(entry.taskId != nil
+                     ? "Задачу SmartManager і її нагадування теж буде видалено."
+                     : "Подію буде видалено з календаря «\(entry.calendarName)» (і з Google Calendar, якщо він синхронізується).")
+            }
             .sheet(isPresented: $showFilter) { CalendarFilterView() }
             .sheet(isPresented: $showVoice, onDismiss: {
                 if let task = pendingEdit {
@@ -218,6 +245,15 @@ struct CalendarScreen: View {
                 ForEach(items) { entry in
                     EntryRow(entry: entry)
                         .onTapGesture { open(entry) }
+                        .contextMenu {
+                            if entry.canDelete {
+                                Button(role: .destructive) {
+                                    pendingDelete = entry
+                                } label: {
+                                    Label("Видалити", systemImage: "trash")
+                                }
+                            }
+                        }
                 }
             }
         }
@@ -240,6 +276,24 @@ struct CalendarScreen: View {
                         EntryRow(entry: entry)
                             .contentShape(Rectangle())
                             .onTapGesture { open(entry) }
+                            .swipeActions(edge: .trailing) {
+                                if entry.canDelete {
+                                    Button(role: .destructive) {
+                                        pendingDelete = entry
+                                    } label: {
+                                        Label("Видалити", systemImage: "trash")
+                                    }
+                                }
+                            }
+                            .contextMenu {
+                                if entry.canDelete {
+                                    Button(role: .destructive) {
+                                        pendingDelete = entry
+                                    } label: {
+                                        Label("Видалити", systemImage: "trash")
+                                    }
+                                }
+                            }
                     }
                 } header: {
                     Text(sectionTitle(group.day))
@@ -350,6 +404,17 @@ struct CalendarScreen: View {
         }
     }
 
+    private func delete(_ entry: CalendarEntry, includingFuture: Bool) {
+        pendingDelete = nil
+        // Одразу прибираємо з екрана, потім видаляємо й перечитуємо
+        monthEntries.removeAll { $0.id == entry.id || (includingFuture && entry.isRecurring && $0.eventIdentifier == entry.eventIdentifier && $0.start >= entry.start) }
+        agendaEntries.removeAll { $0.id == entry.id || (includingFuture && entry.isRecurring && $0.eventIdentifier == entry.eventIdentifier && $0.start >= entry.start) }
+        Task {
+            await manager.deleteCalendarEntry(entry, includingFuture: includingFuture)
+            await reload()
+        }
+    }
+
     private func open(_ entry: CalendarEntry) {
         if let id = entry.taskId, let task = manager.task(withId: id) {
             editing = task
@@ -416,6 +481,7 @@ struct EntryRow: View {
 
 struct EventDetailView: View {
     let entry: CalendarEntry
+    var onDelete: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -438,6 +504,15 @@ struct EventDetailView: View {
                 if let notes = entry.notes, !notes.isEmpty {
                     Section("Нотатки") {
                         Text(notes).textSelection(.enabled)
+                    }
+                }
+                if entry.canDelete, let onDelete {
+                    Section {
+                        Button(role: .destructive) {
+                            onDelete()
+                        } label: {
+                            Label("Видалити подію", systemImage: "trash")
+                        }
                     }
                 }
                 if entry.source == .device {

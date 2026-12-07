@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var editing: TaskItem?
     @State private var pendingEdit: TaskItem?
+    @State private var taskToDelete: TaskItem?
 
     var body: some View {
         NavigationStack {
@@ -94,6 +95,22 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
+            .confirmationDialog(
+                taskToDelete.map { "Видалити «\($0.title)»?" } ?? "",
+                isPresented: Binding(get: { taskToDelete != nil }, set: { if !$0 { taskToDelete = nil } }),
+                titleVisibility: .visible,
+                presenting: taskToDelete
+            ) { task in
+                Button(task.isInCalendar ? "Видалити задачу і подію в календарі" : "Видалити задачу", role: .destructive) {
+                    Task { await manager.delete(task) }
+                }
+                if task.isInCalendar {
+                    Button("Лише прибрати з календаря") {
+                        Task { await manager.removeFromCalendarKeepingTask(task) }
+                    }
+                }
+                Button("Скасувати", role: .cancel) {}
+            }
             .alert("Увага", isPresented: Binding(
                 get: { manager.lastError != nil },
                 set: { if !$0 { manager.lastError = nil } }
@@ -119,9 +136,36 @@ struct ContentView: View {
         .onTapGesture { editing = task }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                Task { await manager.delete(task) }
+                taskToDelete = task
             } label: {
                 Label("Видалити", systemImage: "trash")
+            }
+            if task.isInCalendar {
+                Button {
+                    Task { await manager.removeFromCalendarKeepingTask(task) }
+                } label: {
+                    Label("З календаря", systemImage: "calendar.badge.minus")
+                }
+                .tint(.orange)
+            }
+        }
+        .contextMenu {
+            Button {
+                editing = task
+            } label: {
+                Label("Змінити", systemImage: "pencil")
+            }
+            if task.isInCalendar {
+                Button {
+                    Task { await manager.removeFromCalendarKeepingTask(task) }
+                } label: {
+                    Label("Прибрати з календаря", systemImage: "calendar.badge.minus")
+                }
+            }
+            Button(role: .destructive) {
+                taskToDelete = task
+            } label: {
+                Label("Видалити задачу", systemImage: "trash")
             }
         }
         .swipeActions(edge: .leading) {

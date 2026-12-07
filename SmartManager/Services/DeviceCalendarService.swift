@@ -99,7 +99,9 @@ final class DeviceCalendarService {
                 location: event.location,
                 notes: event.notes,
                 source: .device,
-                eventIdentifier: event.eventIdentifier
+                eventIdentifier: event.eventIdentifier,
+                isRecurring: event.hasRecurrenceRules,
+                canDelete: event.calendar.allowsContentModifications
             )
         }
     }
@@ -145,6 +147,22 @@ final class DeviceCalendarService {
 
         try store.save(event, span: .futureEvents, commit: true)
         return event.eventIdentifier
+    }
+
+    /// Видаляє конкретну подію з календаря (для повторюваних — цей екземпляр або цей і всі наступні).
+    func delete(entry: CalendarEntry, includingFuture: Bool) throws {
+        guard hasAccess, let id = entry.eventIdentifier else { return }
+        // Шукаємо саме той екземпляр, який бачить користувач
+        let predicate = store.predicateForEvents(
+            withStart: entry.start.addingTimeInterval(-60),
+            end: entry.start.addingTimeInterval(60),
+            calendars: nil
+        )
+        let occurrence = store.events(matching: predicate).first {
+            $0.eventIdentifier == id && abs($0.startDate.timeIntervalSince(entry.start)) < 1
+        }
+        guard let event = occurrence ?? store.event(withIdentifier: id) else { return }
+        try store.remove(event, span: includingFuture ? .futureEvents : .thisEvent, commit: true)
     }
 
     func delete(eventId: String) throws {

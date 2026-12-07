@@ -22,6 +22,12 @@ struct CalendarEntry: Identifiable, Hashable {
     var eventIdentifier: String?
     /// Якщо подію створено в SmartManager — id задачі (відкриваємо редактор).
     var taskId: UUID?
+    /// Подія повторюється (при видаленні питаємо: лише цю чи всі наступні).
+    var isRecurring: Bool = false
+    /// Чи можна змінювати календар цієї події (свята, підписки — лише для читання).
+    var canDelete: Bool = true
+    /// Google API: id конкретного екземпляра повторюваної події.
+    var googleInstanceId: String?
 
     var timeText: String {
         if isAllDay { return "Весь день" }

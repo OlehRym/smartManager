@@ -114,7 +114,9 @@ struct GoogleCalendarService {
             location: item["location"] as? String,
             notes: item["description"] as? String,
             source: .google,
-            eventIdentifier: (item["recurringEventId"] as? String) ?? id
+            eventIdentifier: (item["recurringEventId"] as? String) ?? id,
+            isRecurring: item["recurringEventId"] != nil,
+            googleInstanceId: id
         )
     }
 

@@ -213,6 +213,44 @@ final class TaskManager {
         return result.sorted { ($0.start, $0.title) < ($1.start, $1.title) }
     }
 
+    /// Видаляє подію, обрану на екрані «Календар».
+    /// Якщо це задача SmartManager — видаляє задачу (або лише один повтор, якщо так обрано).
+    func deleteCalendarEntry(_ entry: CalendarEntry, includingFuture: Bool) async {
+        if let taskId = entry.taskId, let task = task(withId: taskId),
+           !entry.isRecurring || includingFuture {
+            await delete(task)
+            return
+        }
+        switch entry.source {
+        case .local:
+            if let taskId = entry.taskId, let task = task(withId: taskId) { await delete(task) }
+        case .device:
+            do {
+                try deviceCalendar.delete(entry: entry, includingFuture: includingFuture)
+            } catch {
+                lastError = "Не вдалося видалити подію: \(error.localizedDescription)"
+            }
+        case .google:
+            guard auth.isSignedIn else { return }
+            let id = (entry.isRecurring && !includingFuture ? entry.googleInstanceId : entry.eventIdentifier)
+                ?? entry.googleInstanceId
+            guard let id else { return }
+            do {
+                let token = try await auth.accessToken()
+                try await calendarAPI.delete(eventId: id, token: token)
+            } catch {
+                lastError = "Не вдалося видалити подію з Google Calendar: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Прибирає подію задачі з календаря, але залишає саму задачу й нагадування.
+    func removeFromCalendarKeepingTask(_ task: TaskItem) async {
+        var task = task
+        task.syncToGoogle = false
+        await save(task)
+    }
+
     func task(withId id: UUID) -> TaskItem? {
         tasks.first { $0.id == id }
     }
