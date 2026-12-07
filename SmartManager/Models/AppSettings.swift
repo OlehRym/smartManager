@@ -8,6 +8,7 @@ enum AppSettings {
     static let autoSaveVoiceKey = "autoSaveVoice"
     static let speakConfirmationKey = "speakConfirmation"
     static let syncToGoogleKey = "syncToGoogleByDefault"
+    static let autoStopSilenceKey = "autoStopOnSilence"
 
     static let supportedLocales: [(id: String, title: String)] = [
         ("uk-UA", "Українська"),
@@ -23,6 +24,7 @@ enum AppSettings {
             autoSaveVoiceKey: false,
             speakConfirmationKey: true,
             syncToGoogleKey: true,
+            autoStopSilenceKey: false,
         ])
     }
 

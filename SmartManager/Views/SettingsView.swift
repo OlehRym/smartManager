@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.speechLocaleKey) private var localeId = "uk-UA"
     @AppStorage(AppSettings.autoSaveVoiceKey) private var autoSave = false
     @AppStorage(AppSettings.speakConfirmationKey) private var speakConfirmation = true
+    @AppStorage(AppSettings.autoStopSilenceKey) private var autoStopOnSilence = false
     @AppStorage(AppSettings.defaultReminderKey) private var defaultReminder = 10
     @AppStorage(AppSettings.defaultDurationKey) private var defaultDuration = 30
     @AppStorage(AppSettings.syncToGoogleKey) private var syncByDefault = true
@@ -27,6 +28,7 @@ struct SettingsView: View {
                     Picker("Мова розпізнавання", selection: $localeId) {
                         ForEach(AppSettings.supportedLocales, id: \.id) { Text($0.title).tag($0.id) }
                     }
+                    Toggle("Зупиняти запис після паузи", isOn: $autoStopOnSilence)
                     Toggle("Зберігати одразу після диктування", isOn: $autoSave)
                     Toggle("Озвучувати підтвердження", isOn: $speakConfirmation)
                 }

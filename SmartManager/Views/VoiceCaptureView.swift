@@ -11,6 +11,7 @@ struct VoiceCaptureView: View {
     @AppStorage(AppSettings.speechLocaleKey) private var localeId = "uk-UA"
     @AppStorage(AppSettings.autoSaveVoiceKey) private var autoSave = false
     @AppStorage(AppSettings.speakConfirmationKey) private var speakConfirmation = true
+    @AppStorage(AppSettings.autoStopSilenceKey) private var autoStopOnSilence = false
 
     @State private var recognizer = SpeechRecognizer()
     @State private var draft: TaskItem?
@@ -73,7 +74,7 @@ struct VoiceCaptureView: View {
             }
 
             Text(recognizer.transcript.isEmpty
-                 ? "Скажіть, що і коли нагадати.\nНаприклад: «Завтра о 15:30 подзвонити мамі»"
+                 ? "Скажіть, що і коли нагадати.\nНаприклад: «Завтра о 15:30 подзвонити мамі»\n\nКоли закінчите — натисніть «Готово»."
                  : recognizer.transcript)
                 .font(recognizer.transcript.isEmpty ? .callout : .title3)
                 .foregroundStyle(recognizer.transcript.isEmpty ? .secondary : .primary)
@@ -168,6 +169,7 @@ struct VoiceCaptureView: View {
     private func listen() async {
         draft = nil
         saved = false
+        recognizer.autoStopOnSilence = autoStopOnSilence
         recognizer.onFinish = { text in
             Task { await handle(text) }
         }
