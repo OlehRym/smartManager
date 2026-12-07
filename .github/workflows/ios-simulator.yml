@@ -56,6 +56,26 @@ jobs:
           sleep 8
           xcrun simctl io "$UDID" screenshot screenshot-main.png
 
+      - name: Build unsigned IPA for iPhone
+        run: |
+          xcodebuild build \
+            -project SmartManager.xcodeproj -scheme SmartManager \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > xcodebuild-device.log 2>&1 || { grep -E "error:" xcodebuild-device.log | head -50; tail -80 xcodebuild-device.log; exit 1; }
+          APP=$(find build-device/Build/Products -name "SmartManager.app" -path "*iphoneos*" | head -1)
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry SmartManager-unsigned.ipa Payload
+          ls -lh SmartManager-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartManager-unsigned-ipa
+          path: SmartManager-unsigned.ipa
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
