@@ -1,0 +1,13 @@
+// Заполните своими значениями (см. README.md).
+
+// Bundle ID приложения — должен совпадать с Bundle ID в OAuth-клиенте Google.
+APP_BUNDLE_ID = com.example.smartmanager
+
+// Ваш Apple Team ID (Xcode → Settings → Accounts). Можно оставить пустым и выбрать команду в Xcode.
+APP_DEVELOPMENT_TEAM =
+
+// iOS OAuth Client ID из Google Cloud Console, вида 1234567890-abc123.apps.googleusercontent.com
+GOOGLE_CLIENT_ID = YOUR_CLIENT_ID.apps.googleusercontent.com
+
+// Тот же ID «задом наперёд»: com.googleusercontent.apps.1234567890-abc123
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.YOUR_CLIENT_ID
