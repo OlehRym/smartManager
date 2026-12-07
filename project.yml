@@ -32,6 +32,8 @@ targets:
           - UIInterfaceOrientationPortrait
         NSMicrophoneUsageDescription: "Мікрофон потрібен, щоб надиктовувати задачі."
         NSSpeechRecognitionUsageDescription: "Розпізнавання мови перетворює ваш голос на задачі та нагадування."
+        NSCalendarsFullAccessUsageDescription: "Задачі записуються у ваш календар (і синхронізуються з Google Calendar, якщо він доданий на iPhone)."
+        NSCalendarsUsageDescription: "Задачі записуються у ваш календар."
         NSAlarmKitUsageDescription: "Дозвольте ставити будильники для ваших задач."
         GIDClientID: $(GOOGLE_CLIENT_ID)
         CFBundleURLTypes:

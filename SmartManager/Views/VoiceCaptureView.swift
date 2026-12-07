@@ -100,7 +100,7 @@ struct VoiceCaptureView: View {
                     Label(task.repeatRule.title, systemImage: "repeat")
                 }
                 if task.syncToGoogle {
-                    Label(manager.auth.isSignedIn ? "Google Calendar" : "Google Calendar (після входу)",
+                    Label(manager.calendarTargetName ?? "Календар (після підключення)",
                           systemImage: "calendar")
                 }
             }

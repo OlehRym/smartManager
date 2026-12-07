@@ -93,11 +93,15 @@ struct TaskEditorView: View {
 
                 Section {
                     Toggle(isOn: $task.syncToGoogle) {
-                        Label("Додати в Google Calendar", systemImage: "calendar")
+                        Label("Додати в календар", systemImage: "calendar")
                     }
                 } footer: {
-                    if task.syncToGoogle && !manager.auth.isSignedIn {
-                        Text("Ви ще не увійшли в Google. Задача відправиться в календар після входу.")
+                    if task.syncToGoogle {
+                        if let name = manager.calendarTargetName {
+                            Text("Календар: \(name)")
+                        } else {
+                            Text("Календар ще не підключено (Налаштування). Задача потрапить туди після підключення.")
+                        }
                     }
                 }
 

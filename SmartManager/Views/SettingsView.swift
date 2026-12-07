@@ -1,4 +1,5 @@
 import SwiftUI
+import EventKit
 
 struct SettingsView: View {
     @Environment(TaskManager.self) private var manager
@@ -17,7 +18,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                googleSection
+                calendarSection
+                if manager.auth.isConfigured {
+                    googleSection
+                }
 
                 Section("Голос") {
                     Picker("Мова розпізнавання", selection: $localeId) {
@@ -60,13 +64,65 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
+    private var calendarSection: some View {
+        let calendar = manager.deviceCalendar
+        Section {
+            if calendar.hasAccess {
+                Picker("Календар", selection: Binding(
+                    get: { calendar.targetCalendar?.calendarIdentifier ?? "" },
+                    set: { calendar.selectedCalendarId = $0 }
+                )) {
+                    ForEach(calendar.calendars, id: \.calendarIdentifier) { cal in
+                        Label {
+                            Text(DeviceCalendarService.displayName(cal))
+                        } icon: {
+                            Image(systemName: "circle.fill").foregroundStyle(Color(cgColor: cal.cgColor))
+                        }
+                        .tag(cal.calendarIdentifier)
+                    }
+                }
+                .pickerStyle(.navigationLink)
+
+                if manager.pendingSyncCount > 0 {
+                    Button("Додати в календар задачі без події (\(manager.pendingSyncCount))") {
+                        Task { await manager.syncPending() }
+                    }
+                    .disabled(manager.isSyncing)
+                }
+            } else if calendar.isDenied {
+                Label("Доступ до календаря заборонено.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                Button("Відкрити Параметри") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+            } else {
+                Button {
+                    Task {
+                        await calendar.requestAccess()
+                        await manager.syncPending()
+                    }
+                } label: {
+                    Label("Дозволити доступ до календаря", systemImage: "calendar.badge.plus")
+                }
+            }
+        } header: {
+            Text("Календар")
+        } footer: {
+            if calendar.hasAccess && !calendar.hasGoogleCalendar {
+                Text("Google-календаря на iPhone не знайдено. Щоб події з'являлися в Google Calendar, додайте акаунт: Параметри → Програми → Календар → Облікові записи → Додати обліковий запис → Google (увімкніть «Календарі»). Після цього виберіть його тут.")
+            } else {
+                Text("Події записуються в Календар iPhone, а iOS сама синхронізує їх з Google Calendar. Нічого додатково налаштовувати не треба.")
+            }
+        }
+        .onAppear { calendar.refresh() }
+    }
+
+    @ViewBuilder
     private var googleSection: some View {
         Section {
-            if !manager.auth.isConfigured {
-                Label("Google Client ID не налаштовано (див. README, файл Config.xcconfig).",
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-            } else if manager.auth.isSignedIn {
+            if manager.auth.isSignedIn {
                 VStack(alignment: .leading) {
                     Text(manager.auth.name ?? "Google")
                     Text(manager.auth.email ?? "").font(.caption).foregroundStyle(.secondary)
@@ -100,9 +156,9 @@ struct SettingsView: View {
                 Text(signInError).font(.caption).foregroundStyle(.red)
             }
         } header: {
-            Text("Google Calendar")
+            Text("Пряме підключення Google (необов'язково)")
         } footer: {
-            Text("Події створюються в основному календарі акаунта зі сповіщенням у потрібний час.")
+            Text("Потрібне лише якщо на iPhone немає Google-акаунта. Події пишуться напряму в основний календар Google.")
         }
     }
 

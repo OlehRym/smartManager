@@ -65,13 +65,19 @@ struct TaskItem: Identifiable, Codable, Hashable {
     var durationMinutes: Int = 30
     var repeatRule: RepeatRule = .none
     var syncToGoogle: Bool = true
+    /// Подія через пряме Google API (необов'язковий режим).
     var googleEventId: String?
+    /// Подія в Календарі iPhone (основний режим; iOS сама синхронізує з Google).
+    var calendarEventId: String?
     var alarmId: UUID?
     var isDone: Bool = false
     var createdAt = Date()
 
-    /// Задача, яку треба (ще) відправити в Google Calendar.
-    var needsGoogleSync: Bool { syncToGoogle && googleEventId == nil }
+    /// Задача вже є в календарі.
+    var isInCalendar: Bool { calendarEventId != nil || googleEventId != nil }
+
+    /// Задача, яку треба (ще) відправити в календар.
+    var needsCalendarSync: Bool { syncToGoogle && !isInCalendar }
 
     var isPast: Bool { repeatRule == .none && date < Date() }
 }

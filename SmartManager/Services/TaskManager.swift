@@ -1,13 +1,16 @@
 import Foundation
 import Observation
 
-/// Центральне сховище задач: зберігає локально, ставить нагадування, синхронізує з Google Calendar.
+/// Центральне сховище задач: зберігає локально, ставить нагадування, пише в календар.
+/// Календар: основний шлях — Календар iPhone (EventKit), який iOS синхронізує з Google;
+/// запасний — пряме Google Calendar API, якщо налаштовано Google Client ID і виконано вхід.
 @MainActor
 @Observable
 final class TaskManager {
     static let shared = TaskManager()
 
     let auth = GoogleAuthService()
+    let deviceCalendar = DeviceCalendarService()
     @ObservationIgnored private let calendarAPI = GoogleCalendarService()
     @ObservationIgnored private let scheduler = ReminderScheduler()
 
@@ -38,45 +41,42 @@ final class TaskManager {
     }
 
     var pendingSyncCount: Int {
-        tasks.filter { $0.needsGoogleSync && !$0.isDone }.count
+        guard canSyncCalendar else { return 0 }
+        return tasks.filter { $0.needsCalendarSync && !$0.isDone && !$0.isPast }.count
+    }
+
+    /// Є куди писати події.
+    var canSyncCalendar: Bool { deviceCalendar.hasAccess || auth.isSignedIn }
+
+    /// Назва місця, куди потрапляють події (для підказок в інтерфейсі).
+    var calendarTargetName: String? {
+        if let cal = deviceCalendar.targetCalendar { return DeviceCalendarService.displayName(cal) }
+        if auth.isSignedIn { return "Google Calendar" }
+        return nil
     }
 
     // MARK: - Lifecycle
 
     func start() async {
         await scheduler.requestPermissions()
+        await deviceCalendar.requestAccess()
         await auth.restore()
         await syncPending()
     }
 
     // MARK: - CRUD
 
-    /// Створює або оновлює задачу: нагадування на пристрої + подія в Google Calendar.
+    /// Створює або оновлює задачу: нагадування на пристрої + подія в календарі.
     @discardableResult
     func save(_ task: TaskItem) async -> TaskItem {
         var task = await scheduler.schedule(task)
         upsert(task)
-
-        if task.syncToGoogle, auth.isSignedIn {
-            do {
-                let token = try await auth.accessToken()
-                if let eventId = task.googleEventId {
-                    task.googleEventId = try await calendarAPI.update(task, eventId: eventId, token: token)
-                } else {
-                    task.googleEventId = try await calendarAPI.create(task, token: token)
-                }
-                upsert(task)
-            } catch {
-                lastError = "Збережено на телефоні, але не в Google Calendar: \(error.localizedDescription)"
-            }
-        } else if !task.syncToGoogle, let eventId = task.googleEventId, auth.isSignedIn {
-            // Синхронізацію вимкнули — прибираємо подію з календаря
-            if let token = try? await auth.accessToken() {
-                try? await calendarAPI.delete(eventId: eventId, token: token)
-                task.googleEventId = nil
-                upsert(task)
-            }
+        if task.syncToGoogle {
+            task = await pushToCalendar(task)
+        } else {
+            task = await removeFromCalendar(task)
         }
+        upsert(task)
         return task
     }
 
@@ -84,14 +84,59 @@ final class TaskManager {
         await scheduler.cancel(task)
         tasks.removeAll { $0.id == task.id }
         persist()
-        if let eventId = task.googleEventId, auth.isSignedIn {
+        _ = await removeFromCalendar(task)
+    }
+
+    private func pushToCalendar(_ task: TaskItem) async -> TaskItem {
+        var task = task
+        // 1. Календар iPhone (якщо подія вже створена через Google API — оновлюємо там же)
+        if deviceCalendar.hasAccess, task.googleEventId == nil || !auth.isSignedIn {
+            do {
+                if let id = try deviceCalendar.save(task) {
+                    task.calendarEventId = id
+                    return task
+                }
+            } catch {
+                lastError = "Збережено на телефоні, але не в календарі: \(error.localizedDescription)"
+                return task
+            }
+        }
+        // 2. Пряме Google API
+        if auth.isSignedIn {
             do {
                 let token = try await auth.accessToken()
-                try await calendarAPI.delete(eventId: eventId, token: token)
+                if let eventId = task.googleEventId {
+                    task.googleEventId = try await calendarAPI.update(task, eventId: eventId, token: token)
+                } else {
+                    task.googleEventId = try await calendarAPI.create(task, token: token)
+                }
+            } catch {
+                lastError = "Збережено на телефоні, але не в Google Calendar: \(error.localizedDescription)"
+            }
+        }
+        return task
+    }
+
+    private func removeFromCalendar(_ task: TaskItem) async -> TaskItem {
+        var task = task
+        if let id = task.calendarEventId {
+            do {
+                try deviceCalendar.delete(eventId: id)
+                task.calendarEventId = nil
+            } catch {
+                lastError = "Не вдалося видалити подію з календаря: \(error.localizedDescription)"
+            }
+        }
+        if let id = task.googleEventId, auth.isSignedIn {
+            do {
+                let token = try await auth.accessToken()
+                try await calendarAPI.delete(eventId: id, token: token)
+                task.googleEventId = nil
             } catch {
                 lastError = "Не вдалося видалити подію з Google Calendar: \(error.localizedDescription)"
             }
         }
+        return task
     }
 
     func toggleDone(_ task: TaskItem) async {
@@ -106,21 +151,17 @@ final class TaskManager {
         }
     }
 
-    /// Відправляє в Google Calendar задачі, створені без інтернету або до входу в акаунт.
+    /// Відправляє в календар задачі, створені до того, як дали доступ / увійшли.
     func syncPending() async {
-        guard auth.isSignedIn, !isSyncing else { return }
-        let pending = tasks.filter { $0.needsGoogleSync && !$0.isDone && !$0.isPast }
+        guard canSyncCalendar, !isSyncing else { return }
+        let pending = tasks.filter { $0.needsCalendarSync && !$0.isDone && !$0.isPast }
         guard !pending.isEmpty else { return }
         isSyncing = true
         defer { isSyncing = false }
-        do {
-            let token = try await auth.accessToken()
-            for var task in pending {
-                task.googleEventId = try await calendarAPI.create(task, token: token)
-                upsert(task)
-            }
-        } catch {
-            lastError = "Синхронізація з Google Calendar не вдалася: \(error.localizedDescription)"
+        for task in pending {
+            let updated = await pushToCalendar(task)
+            upsert(updated)
+            if !updated.isInCalendar { break } // помилка — не спамимо далі
         }
     }
 

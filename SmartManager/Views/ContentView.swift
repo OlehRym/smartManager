@@ -11,22 +11,22 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             List {
-                if !manager.auth.isSignedIn {
+                if !manager.canSyncCalendar {
                     Section {
                         Button {
                             showSettings = true
                         } label: {
-                            Label("Підключіть Google Calendar", systemImage: "calendar.badge.plus")
+                            Label("Підключіть календар", systemImage: "calendar.badge.plus")
                         }
                     } footer: {
-                        Text("Без входу задачі й нагадування працюють тільки на телефоні.")
+                        Text("Поки календар не підключено, задачі й нагадування працюють тільки на телефоні.")
                     }
                 } else if manager.pendingSyncCount > 0 {
                     Section {
                         Button {
                             Task { await manager.syncPending() }
                         } label: {
-                            Label("Відправити в календар: \(manager.pendingSyncCount)",
+                            Label("Додати в календар: \(manager.pendingSyncCount)",
                                   systemImage: "arrow.triangle.2.circlepath")
                         }
                         .disabled(manager.isSyncing)
@@ -179,9 +179,9 @@ struct TaskRow: View {
             Spacer()
 
             if task.syncToGoogle {
-                Image(systemName: task.googleEventId != nil ? "checkmark.icloud" : "icloud.slash")
-                    .foregroundStyle(task.googleEventId != nil ? .blue : .orange)
-                    .accessibilityLabel(task.googleEventId != nil ? "У Google Calendar" : "Ще не в Google Calendar")
+                Image(systemName: task.isInCalendar ? "calendar.badge.checkmark" : "calendar.badge.exclamationmark")
+                    .foregroundStyle(task.isInCalendar ? .blue : .orange)
+                    .accessibilityLabel(task.isInCalendar ? "У календарі" : "Ще не в календарі")
             }
         }
         .padding(.vertical, 2)
