@@ -133,7 +133,13 @@ final class DeviceCalendarService {
     func save(_ task: TaskItem) throws -> String? {
         guard let calendar = targetCalendar else { return nil }
 
-        let event = task.calendarEventId.flatMap { store.event(withIdentifier: $0) } ?? EKEvent(eventStore: store)
+        var existing = task.calendarEventId.flatMap { store.event(withIdentifier: $0) }
+        // Між акаунтами (iCloud → Google) EventKit події не переносить — видаляємо стару і створюємо нову.
+        if let old = existing, old.calendar.source.sourceIdentifier != calendar.source.sourceIdentifier {
+            try store.remove(old, span: .futureEvents, commit: false)
+            existing = nil
+        }
+        let event = existing ?? EKEvent(eventStore: store)
         event.calendar = calendar
         event.title = task.kind == .alarm ? "⏰ \(task.title)" : task.title
         var notes = task.notes
@@ -163,6 +169,19 @@ final class DeviceCalendarService {
         }
         guard let event = occurrence ?? store.event(withIdentifier: id) else { return }
         try store.remove(event, span: includingFuture ? .futureEvents : .thisEvent, commit: true)
+    }
+
+    /// Чи лежить подія вже в календарі, куди зараз пишемо (false — якщо календар змінили).
+    func isInTargetCalendar(eventId: String) -> Bool {
+        guard hasAccess, let target = targetCalendar,
+              let event = store.event(withIdentifier: eventId) else { return true }
+        return event.calendar.calendarIdentifier == target.calendarIdentifier
+    }
+
+    /// Обраний календар не Google, хоча Google-календар на iPhone є.
+    var targetIsNotGoogle: Bool {
+        guard let target = targetCalendar else { return false }
+        return hasGoogleCalendar && !Self.isGoogle(target)
     }
 
     func delete(eventId: String) throws {

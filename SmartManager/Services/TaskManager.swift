@@ -42,7 +42,17 @@ final class TaskManager {
 
     var pendingSyncCount: Int {
         guard canSyncCalendar else { return 0 }
-        return tasks.filter { $0.needsCalendarSync && !$0.isDone && !$0.isPast }.count
+        return tasksNeedingSync.count
+    }
+
+    /// Майбутні задачі, яких ще немає в календарі або які лежать не в обраному календарі.
+    private var tasksNeedingSync: [TaskItem] {
+        tasks.filter { task in
+            guard task.syncToGoogle, !task.isDone, !task.isPast else { return false }
+            if !task.isInCalendar { return true }
+            if let id = task.calendarEventId { return !deviceCalendar.isInTargetCalendar(eventId: id) }
+            return false
+        }
     }
 
     /// Є куди писати події.
@@ -152,17 +162,21 @@ final class TaskManager {
         }
     }
 
-    /// Відправляє в календар задачі, створені до того, як дали доступ / увійшли.
+    /// Відправляє в календар задачі, створені до того, як дали доступ / увійшли,
+    /// ті, що не вдалося записати раніше, і переносить події в нововибраний календар.
+    /// Викликається при запуску, при поверненні в застосунок і при зміні календаря.
     func syncPending() async {
         guard canSyncCalendar, !isSyncing else { return }
-        let pending = tasks.filter { $0.needsCalendarSync && !$0.isDone && !$0.isPast }
+        deviceCalendar.refresh()
+        let pending = tasksNeedingSync
         guard !pending.isEmpty else { return }
+        lastError = nil
         isSyncing = true
         defer { isSyncing = false }
         for task in pending {
             let updated = await pushToCalendar(task)
             upsert(updated)
-            if !updated.isInCalendar { break } // помилка — не спамимо далі
+            if !updated.isInCalendar || lastError != nil { break } // помилка — не спамимо далі
         }
     }
 

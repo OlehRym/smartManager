@@ -83,7 +83,11 @@ struct SettingsView: View {
             if calendar.hasAccess {
                 Picker("Календар", selection: Binding(
                     get: { calendar.targetCalendar?.calendarIdentifier ?? "" },
-                    set: { calendar.selectedCalendarId = $0 }
+                    set: {
+                        calendar.selectedCalendarId = $0
+                        // Переносимо вже створені майбутні події в новий календар
+                        Task { await manager.syncPending() }
+                    }
                 )) {
                     ForEach(calendar.calendars, id: \.calendarIdentifier) { cal in
                         Label {
@@ -96,8 +100,15 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.navigationLink)
 
+                if calendar.targetIsNotGoogle {
+                    Label("Обрано не Google-календар — події не потраплять у Google Calendar.",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                }
+
                 if manager.pendingSyncCount > 0 {
-                    Button("Додати в календар задачі без події (\(manager.pendingSyncCount))") {
+                    Button("Синхронізувати з календарем (\(manager.pendingSyncCount))") {
                         Task { await manager.syncPending() }
                     }
                     .disabled(manager.isSyncing)
