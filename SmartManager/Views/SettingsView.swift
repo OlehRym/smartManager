@@ -47,17 +47,19 @@ struct SettingsView: View {
                     Toggle("Додавати в Google Calendar", isOn: $syncByDefault)
                 }
 
-                if let expiry = SigningExpiry.expirationDate {
-                    Section {
+                Section {
+                    LabeledContent("Збірка", value: Self.buildDescription)
+                    if let expiry = SigningExpiry.expirationDate {
                         LabeledContent("Підпис дійсний до",
                                        value: expiry.formatted(date: .abbreviated, time: .shortened))
-                    } header: {
-                        Text("Встановлення")
-                    } footer: {
+                    }
+                } header: {
+                    Text("Встановлення")
+                } footer: {
+                    if SigningExpiry.expirationDate != nil {
                         Text("Щоб продовжити, підключіть iPhone кабелем до ноутбука — продовження відбудеться автоматично. За добу до кінця прийде нагадування.")
                     }
                 }
-
                 Section {
                     ForEach(Self.examples, id: \.self) { Text("«\($0)»").font(.callout) }
                 } header: {
@@ -74,6 +76,14 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    /// «df08226 · 16.12.2026 19:12» — коміт і час збірки з CI.
+    static var buildDescription: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let commit = (info["SMBuildCommit"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "dev"
+        let date = (info["SMBuildDate"] as? String) ?? ""
+        return date.isEmpty ? commit : "\(commit) · \(date)"
     }
 
     @ViewBuilder

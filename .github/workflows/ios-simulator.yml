@@ -67,6 +67,7 @@ jobs:
             -destination "generic/platform=iOS" \
             -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SM_BUILD_COMMIT="${GITHUB_SHA::7}" SM_BUILD_DATE="$(TZ=Europe/Kyiv date '+%d.%m.%Y %H:%M')" \
             > xcodebuild-device.log 2>&1 || { grep -E "error:" xcodebuild-device.log | head -50; tail -80 xcodebuild-device.log; exit 1; }
           APP=$(find build-device/Build/Products -name "SmartManager.app" -path "*iphoneos*" | head -1)
           mkdir -p Payload

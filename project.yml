@@ -36,6 +36,9 @@ targets:
         NSCalendarsUsageDescription: "Задачі записуються у ваш календар."
         NSAlarmKitUsageDescription: "Дозвольте ставити будильники для ваших задач."
         GIDClientID: $(GOOGLE_CLIENT_ID)
+        # Підставляє CI (див. workflow): коміт і дата збірки — видно в Налаштуваннях.
+        SMBuildCommit: $(SM_BUILD_COMMIT)
+        SMBuildDate: $(SM_BUILD_DATE)
         CFBundleURLTypes:
           - CFBundleURLSchemes:
               - $(GOOGLE_REVERSED_CLIENT_ID)
