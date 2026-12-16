@@ -140,6 +140,9 @@ final class SpeechRecognizer {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.addsPunctuation = false
+        request.taskHint = .dictation
+        // Підказуємо розпізнавачу фрази про час — менше плутанини на кшталт «пів на» → «півна».
+        request.contextualStrings = Self.contextualStrings
         requestBox.request = request
 
         task = recognizer.recognitionTask(
@@ -147,6 +150,12 @@ final class SpeechRecognizer {
             resultHandler: Self.makeResultHandler(recognizer: self, segment: segmentId)
         )
     }
+
+    private static let contextualStrings = [
+        "нагадай", "будильник", "о пів на", "без чверті", "чверть на", "о годині",
+        "ранку", "вечора", "дня", "ночі", "завтра", "післязавтра", "щодня", "по буднях",
+        "напомни", "в половине", "без четверти", "утра", "вечера", "послезавтра",
+    ]
 
     private func handle(segment: Int, text: String?, isFinal: Bool, error: Error?) {
         guard segment == segmentId, !finished else { return } // результат старої сесії
