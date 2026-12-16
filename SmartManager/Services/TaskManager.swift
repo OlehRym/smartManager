@@ -59,6 +59,7 @@ final class TaskManager {
 
     func start() async {
         await scheduler.requestPermissions()
+        await SigningExpiry.scheduleReminders()
         await deviceCalendar.requestAccess()
         await auth.restore()
         await syncPending()

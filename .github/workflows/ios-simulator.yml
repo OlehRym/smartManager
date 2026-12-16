@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-and-test:
     runs-on: macos-15
@@ -75,6 +78,18 @@ jobs:
         with:
           name: SmartManager-unsigned-ipa
           path: SmartManager-unsigned.ipa
+
+      # Постійне посилання на свіжу збірку для скрипта автопродовження на ноутбуці:
+      # https://github.com/<repo>/releases/download/latest/SmartManager-unsigned.ipa
+      - name: Publish IPA to "latest" release
+        if: github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || \
+            gh release create latest --prerelease --title "Latest build" --notes "Автоматична збірка з master."
+          gh release upload latest SmartManager-unsigned.ipa --clobber
+          gh release edit latest --notes "Автоматична збірка з master: ${GITHUB_SHA::7} ($(date -u '+%Y-%m-%d %H:%M UTC'))."
 
       - uses: actions/upload-artifact@v4
         if: always()

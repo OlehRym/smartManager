@@ -47,6 +47,17 @@ struct SettingsView: View {
                     Toggle("Додавати в Google Calendar", isOn: $syncByDefault)
                 }
 
+                if let expiry = SigningExpiry.expirationDate {
+                    Section {
+                        LabeledContent("Підпис дійсний до",
+                                       value: expiry.formatted(date: .abbreviated, time: .shortened))
+                    } header: {
+                        Text("Встановлення")
+                    } footer: {
+                        Text("Щоб продовжити, підключіть iPhone кабелем до ноутбука — продовження відбудеться автоматично. За добу до кінця прийде нагадування.")
+                    }
+                }
+
                 Section {
                     ForEach(Self.examples, id: \.self) { Text("«\($0)»").font(.callout) }
                 } header: {
